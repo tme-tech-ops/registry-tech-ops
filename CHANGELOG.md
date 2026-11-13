@@ -22,6 +22,10 @@ password.
   deployments keep theirs.
 - Changed: the form refuses a password over 128 characters, which installer
   `v1.4.0` refuses.
+- Changed: moving a 1.2.0.0 deployment (installer `1bd7b54`) to installer
+  `v1.4.0` no longer redeploys Harbor: `v1.4.0` writes its `harbor.yml` back
+  unchanged and reports "No change". `update_checks` warns of the redeploy only
+  for a move to an installer before `v1.4.0`.
 - Existing deployments keep the installer they run until Script URL changes. Moving
   it to this version's default changes nothing on the VM.
 

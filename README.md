@@ -165,8 +165,9 @@ project deleted in its UI, aren't seen. A reinstall of `install_app` and
   Duration under the same CA (tested on installer `v1.1.1`).
 - **Deployments from 1.2.0.0** still have installer `1bd7b54` on the VM. Their
   first update only records the state. Other changes are refused until Script
-  URL is set to this version's default. That update redeploys Harbor once (a
-  short outage), and keeps its data and CA.
+  URL is set to this version's default. With installer `v1.4.0` that update
+  reports "No change"; an installer from `v1.1.0` to `v1.3.0` would redeploy
+  Harbor once (a short outage), keeping its data and CA.
 - **Uninstalling** an `install-harbor` deployment uninstalls Harbor and deletes
   its data (images, projects, users, database), and the database dumps the
   installer made before upgrades. Uninstalling an `offline-prep` deployment leaves the VM's Harbor, if

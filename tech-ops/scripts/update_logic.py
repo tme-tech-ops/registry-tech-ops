@@ -263,9 +263,14 @@ def warnings(want, old, facts, now):
                      "server certificate can't outlive it, so renewing doesn't help: raise CA Rotations "
                      "by one to replace it, and have every client trust the new CA.")
     url = setting(want, "script_url")
-    if facts and url and url != facts.get("installer_url") and not version(facts.get("installer_version")):
-        found.append("This deployment's installer is older than v1.1.0, so moving to the new Script URL "
-                     "redeploys Harbor once (a short outage). Its data and CA are kept.")
+    target = installer_release(url)
+    # From an installer before v1.1.0 (1.2.0.0's commit), v1.1.0 to v1.3.0 redeploy Harbor once. v1.4.0
+    # writes 1.2.0.0's harbor.yml back unchanged, so moving to it is "No change" (Plan 01 r26, B3).
+    if (facts and url and url != facts.get("installer_url") and not version(facts.get("installer_version"))
+            and (target is None or target < (1, 4, 0))):
+        found.append("This deployment's installer is older than v1.1.0, so moving to an installer before "
+                     "v1.4.0 redeploys Harbor once (a short outage). Its data and CA are kept. v1.4.0 and "
+                     "later don't.")
     return found
 
 

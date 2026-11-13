@@ -278,8 +278,13 @@ class WarningTests(unittest.TestCase):
 
     def test_moving_from_unversioned_installer(self):
         rec = facts(installer_version="", installer_url="https://raw.example/1bd7b54/install_harbor.sh")
-        found = L["warnings"](inputs(), inputs(script_url=rec["installer_url"]), rec, NOW)
-        self.assertIn("redeploys Harbor once", found[0])
+        old = inputs(script_url=rec["installer_url"])
+        v130 = "https://github.com/Chubtoad5/harbor-registry-installer/releases/download/v1.3.0/install_harbor.sh"
+        # v1.4.0 (the default) writes 1.2.0.0's harbor.yml back unchanged: no redeploy, no warning (r26, B3).
+        self.assertEqual(L["warnings"](inputs(), old, rec, NOW), [])
+        self.assertIn("redeploys Harbor once", L["warnings"](inputs(script_url=v130), old, rec, NOW)[0])
+        self.assertIn("redeploys Harbor once",
+                      L["warnings"](inputs(script_url="https://example.com/x/install_harbor.sh"), old, rec, NOW)[0])
 
 
 class PostupdateTests(unittest.TestCase):

@@ -25,6 +25,7 @@ default of **Script URL**:
 
 | Blueprint | Installer |
 |---|---|
+| 1.3.1.0 | [`v1.4.0`](https://github.com/Chubtoad5/harbor-registry-installer/releases/tag/v1.4.0), checked against the release's `SHA256SUMS` |
 | 1.3.0.0 | [`v1.3.0`](https://github.com/Chubtoad5/harbor-registry-installer/releases/tag/v1.3.0), checked against the release's `SHA256SUMS` |
 | 1.2.1.0 | [`v1.1.1`](https://github.com/Chubtoad5/harbor-registry-installer/releases/tag/v1.1.1), checked against the release's `SHA256SUMS` |
 | 1.2.0.0 | commit `1bd7b54`, since tagged [`v1.0.0`](https://github.com/Chubtoad5/harbor-registry-installer/releases/tag/v1.0.0) |
@@ -60,7 +61,7 @@ proxy target come from that deployment's capabilities; there is no input for the
 | Harbor Version | `harbor_version` | `2.15.0` | Harbor release version to install, such as `2.15.0` (no leading `v`). An update to a later version upgrades Harbor (see "Updating a Deployment") |
 | Harbor Port | `harbor_port` | `443` | HTTPS port Harbor will listen on |
 | Harbor Username | `harbor_username` | `admin` | Harbor administrator. `admin` is Harbor's built-in account. Another name becomes a second system administrator with the same password (Harbor can't rename `admin`), and needs a password of at least 8 characters with a lowercase letter, an uppercase letter and a digit |
-| Harbor Password | `harbor_password` | `changeme` | Harbor administrator password. Harbor hands it to its containers in an env file, which expands `$` and treats a space followed by `#` as a comment, so these are refused: single quotes (`'`), dollar signs (`$`), a `#` after a space, a space or `"` at the start, a space at the end, and control characters |
+| Harbor Password | `harbor_password` | `changeme` | Harbor administrator password, up to 128 characters. Any printable character works except a single quote (`'`), which DAP can't pass to the VM. A password Harbor's own setup files would change (a `$` before a letter, `_`, `{` or `$`; a `#` after a space; a space or `"` at the start; a space at the end; or `b64:` at the start) is set through Harbor's API instead, which needs at least 8 characters with a lowercase letter, an uppercase letter and a digit |
 | Docker CIDR | `docker_bridge_cidr` | `172.17.0.1/16` | IP CIDR range for the Docker bridge network |
 | Registry Projects | `projects` | `chrislusf e2e-test-images library frrouting haproxytech longhornio metallb rancher velero grafana prom bats kiwigrid prometheus prometheus-operator ingress-nginx kube-state-metrics fluent` | Space-separated Harbor project names to create on install (lowercase letters, digits, `.`, `_`, `-`). Defaults to all projects used by the tme-tech-ops suite; empty creates none. An update creates the names added, and Harbor keeps projects removed from the list |
 | Debug Logging | `debug` | `1` | Set to `1` to enable or `0` to disable debug logging |
@@ -149,6 +150,10 @@ project deleted in its UI, aren't seen. A reinstall of `install_app` and
   update, so send the right values in the next one. With "Run automatic
   reinstall" ticked, `install_app` is reinstalled: Harbor stays, and the
   installer runs again with the same settings.
+- **Deployments from 1.3.0.0** keep installer `v1.3.0` until Script URL
+  changes: the update to 1.3.1.0 runs nothing on the VM. Moving Script URL to
+  this version's default re-runs the installer, which reports "No change". They
+  keep their passwords, including Harbor's database password.
 - **Deployments from 1.2.1.0:** the first update to 1.3.0.0 records Harbor's
   state, and the installer reports "No change". They keep installer `v1.1.1`
   until Script URL changes. Moving it to this version's default changes nothing
@@ -185,8 +190,15 @@ Before an upgrade, the installer (`v1.2.0` and later) dumps Harbor's database
 names the file in the event log. A failed dump stops the upgrade before anything
 changes. If an upgrade fails and Harbor doesn't come back, follow "Restoring the
 database after a failed upgrade" in the
-[installer's README](https://github.com/Chubtoad5/harbor-registry-installer/blob/v1.3.0/README.md).
+[installer's README](https://github.com/Chubtoad5/harbor-registry-installer/blob/v1.4.0/README.md).
 It reinstalls the old version and loads that dump. The installer keeps the old
 version's offline installer for this.
+
+The restore needs Harbor's passwords as they are in `/opt/harbor/harbor.yml`
+(root only). A deployment created with 1.3.1.0 or later has a generated
+database password (32 letters and digits) instead of Harbor's published
+`root123`. An administrator password that went through Harbor's API is held
+there as `b64:<base64>`. The installer's README, "Passwords", shows how to read
+both back.
 
 See [CHANGELOG.md](CHANGELOG.md) for the changes in each version.

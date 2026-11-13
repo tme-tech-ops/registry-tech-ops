@@ -3,6 +3,28 @@
 All notable changes to this blueprint are recorded here. The version is also
 the catalog revision to upload the blueprint as.
 
+## 1.3.1.0 - unreleased
+
+Moves to harbor-registry-installer `v1.4.0`, which takes any administrator
+password.
+
+- Changed: `script_url` defaults to the installer's `v1.4.0` release asset.
+- Changed: `harbor_password` takes any printable character except a single
+  quote, up to 128 characters. The installer sets a password Harbor's setup files
+  would change (a `$` before a letter, `_`, `{` or `$`; a `#` after a space; a
+  space or `"` at the start; a space at the end; `b64:` at the start) through
+  Harbor's API, which needs at least 8 characters with a lowercase letter, an
+  uppercase letter and a digit, so the form asks for those in that case. A
+  single quote stays refused: DAP's fabric plugin passes settings on an
+  `export` line that the blueprint single-quotes.
+- Changed: a new deployment gets a generated Harbor database password (32
+  letters and digits) instead of Harbor's published `root123`. Existing
+  deployments keep theirs.
+- Changed: the form refuses a password over 128 characters, which installer
+  `v1.4.0` refuses.
+- Existing deployments keep the installer they run until Script URL changes. Moving
+  it to this version's default changes nothing on the VM.
+
 ## 1.3.0.0 - 2026-11-11
 
 Moves to harbor-registry-installer `v1.3.0`. Updates can now change Harbor:

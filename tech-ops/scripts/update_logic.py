@@ -27,7 +27,7 @@ from datetime import datetime, timezone
 import re
 
 DEFAULT_SCRIPT_URL = ("https://github.com/Chubtoad5/harbor-registry-installer/releases/download/"
-                      "v1.3.0/install_harbor.sh")
+                      "v1.4.0/install_harbor.sh")
 MIN_INSTALLER = (1, 1, 1)
 # An upgrade needs an installer that dumps Harbor's database before it changes anything.
 MIN_UPGRADE_INSTALLER = (1, 2, 0)

@@ -212,15 +212,19 @@ inputs:
     allow_update: false
     display_label: Harbor Password
     description: |
-      Harbor administrator password. Harbor hands it to its containers in an env
-      file, which expands $ and treats a space followed by # as a comment, so
-      these are refused: single quotes ('), dollar signs ($), a # after a space,
-      a space or double quote (") at the start, a space at the end, and control
-      characters.
+      Harbor administrator password, up to 128 characters. Any printable
+      character works except a single quote ('), which DAP can't pass to the VM.
+      A password Harbor's own setup files would change - one with a $ before a
+      letter, _, { or $, a # after a space, a space or double quote (") at the
+      start, a space at the end, or one starting with b64: - is set through
+      Harbor's API instead, which needs at least 8 characters with a lowercase
+      letter, an uppercase letter and a digit.
     default: "changeme"
     constraints:
-      - pattern: '^(?!["\s])(?!.*\s#)(?!.*\s$)[^''$\x00-\x1f\x7f]+$'
-        error_message: Not allowed - single quotes ('), dollar signs ($), a # after a space, a leading space or double quote, a trailing space, control characters.
+      - pattern: '^(?:(?![ "])(?!b64:)(?!.* #)(?!.* $)(?!.*\$[A-Za-z_{$])|(?=.{8})(?=.*[a-z])(?=.*[A-Z])(?=.*[0-9]))[^''\x00-\x1f\x7f]+$'
+        error_message: No single quotes (') or control characters. A password with a $ before a letter, _, { or $, a # after a space, a leading space or double quote, a trailing space, or a leading b64: needs at least 8 characters with a lowercase letter, an uppercase letter and a digit.
+      - max_length: 128
+        error_message: At most 128 characters.
     display:
       group: registry_config
       index: 15
@@ -336,7 +340,7 @@ inputs:
       checked against that release's SHA256SUMS before it runs. An update keeps the
       URL a deployment was created with: change it to move to another installer.
       Updates need v1.1.1 or later, and a Harbor Version upgrade v1.2.0 or later.
-    default: "https://github.com/Chubtoad5/harbor-registry-installer/releases/download/v1.3.0/install_harbor.sh"
+    default: "https://github.com/Chubtoad5/harbor-registry-installer/releases/download/v1.4.0/install_harbor.sh"
     constraints:
       - pattern: '^https?://[^\s'']+/install_harbor\.sh$'
         error_message: Enter the URL of install_harbor.sh (no spaces or single quotes).

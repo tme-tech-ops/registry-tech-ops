@@ -57,7 +57,7 @@ class HelperTests(unittest.TestCase):
         self.assertIsNone(L["version"](None))
 
     def test_installer_release(self):
-        self.assertEqual(L["installer_release"](L["DEFAULT_SCRIPT_URL"]), (1, 3, 0))
+        self.assertEqual(L["installer_release"](L["DEFAULT_SCRIPT_URL"]), (1, 4, 0))
         self.assertIsNone(L["installer_release"]("https://example.com/x/install_harbor.sh"))
 
     def test_desired_state_overlays_sent_inputs(self):

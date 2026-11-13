@@ -218,11 +218,12 @@ inputs:
       letter, _, { or $, a # after a space, a space or double quote (") at the
       start, a space at the end, or one starting with b64: - is set through
       Harbor's API instead, which needs at least 8 characters with a lowercase
-      letter, an uppercase letter and a digit.
+      letter, an uppercase letter and a digit. It can't start with (), which sudo
+      drops as a possible shell function.
     default: "changeme"
     constraints:
-      - pattern: '^(?:(?![ "])(?!b64:)(?!.* #)(?!.* $)(?!.*\$[A-Za-z_{$])|(?=.{8})(?=.*[a-z])(?=.*[A-Z])(?=.*[0-9]))[^''\x00-\x1f\x7f]+$'
-        error_message: No single quotes (') or control characters. A password with a $ before a letter, _, { or $, a # after a space, a leading space or double quote, a trailing space, or a leading b64: needs at least 8 characters with a lowercase letter, an uppercase letter and a digit.
+      - pattern: '^(?!\(\))(?:(?![ "])(?!b64:)(?!.* #)(?!.* $)(?!.*\$[A-Za-z_{$])|(?=.{8})(?=.*[a-z])(?=.*[A-Z])(?=.*[0-9]))[^''\x00-\x1f\x7f]+$'
+        error_message: No single quotes (') or control characters, and no () at the start. A password with a $ before a letter, _, { or $, a # after a space, a leading space or double quote, a trailing space, or a leading b64: needs at least 8 characters with a lowercase letter, an uppercase letter and a digit.
       - max_length: 128
         error_message: At most 128 characters.
     display:

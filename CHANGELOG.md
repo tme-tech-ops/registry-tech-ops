@@ -3,12 +3,27 @@
 All notable changes to this blueprint are recorded here. The version is also
 the catalog revision to upload the blueprint as.
 
-## 1.3.1.0 - unreleased
+## 1.4.0.0 - 2026-12-14
 
-Moves to harbor-registry-installer `v1.4.0`, which takes any administrator
-password.
+VMs that move between the nodes of a DDPC cluster, Harbor 2.15.5, and any
+administrator password. Same input and capability names as 1.3.0.0. Includes the
+changes of 1.3.1.0, which was never released.
 
-- Changed: `script_url` defaults to the installer's `v1.4.0` release asset.
+- Fixed: after the VM moved to another node, updating, reinstalling or
+  uninstalling the registry failed ("Error reading SSH protocol banner"), because
+  the node stored at install was used. Every step that connects to the VM now
+  looks up the node first (`tech-ops/scripts/vm_node.py`). If that fails, the
+  stored node is used, with a warning.
+- Changed: new deployments install Harbor 2.15.5 (was 2.15.0). Existing ones keep
+  their version until **Harbor Version** changes. Harbor 2.15.2 and later convert
+  the built-in database from PostgreSQL 15 to 18 on their first start.
+- Fixed: an update from Harbor 2.10 or older to 2.15.2 or later (or from 2.8 or
+  older to 2.11 or later) is refused, with the version to go to first. Harbor
+  can't take over a database that old, and would start on an empty one without an
+  error. The VM checks it as well, also in a reinstall or Heal.
+- Changed: `script_url` defaults to harbor-registry-installer `v1.5.0`. Existing
+  deployments keep the installer they run until Script URL changes. Moving it to
+  this version's default changes nothing in Harbor.
 - Changed: `harbor_password` takes any printable character except a single
   quote, up to 128 characters. The installer sets a password Harbor's setup files
   would change (a `$` before a letter, `_`, `{` or `$`; a `#` after a space; a
@@ -20,14 +35,12 @@ password.
 - Changed: a new deployment gets a generated Harbor database password (32
   letters and digits) instead of Harbor's published `root123`. Existing
   deployments keep theirs.
-- Changed: the form refuses a password over 128 characters, which installer
-  `v1.4.0` refuses.
+- Changed: the default `projects` include `jkroepke`, for RKE2's monitoring
+  images. An empty list still creates no projects (installer `v1.5.0` would
+  create its own list).
 - Changed: moving a 1.2.0.0 deployment (installer `1bd7b54`) to installer
-  `v1.4.0` no longer redeploys Harbor: `v1.4.0` writes its `harbor.yml` back
-  unchanged and reports "No change". `update_checks` warns of the redeploy only
-  for a move to an installer before `v1.4.0`.
-- Existing deployments keep the installer they run until Script URL changes. Moving
-  it to this version's default changes nothing on the VM.
+  `v1.4.0` or later no longer redeploys Harbor. `update_checks` warns of the
+  redeploy only for a move to an older installer.
 
 ## 1.3.0.0 - 2026-11-11
 

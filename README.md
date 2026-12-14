@@ -9,6 +9,7 @@ This blueprint is designed for **NativeEdge Endpoints** on **Dell Automation Pla
 
 | Release | DAP | DDPC | Version | Tested |
 |---|---|---|---|---|
+| [`1.4.0.0`](https://github.com/tme-tech-ops/registry-tech-ops/releases/tag/1.4.0.0) | 2.1.1.3 | 4.4.0.0 | 1.4.0.0 | yes |
 | [`1.3.0.0`](https://github.com/tme-tech-ops/registry-tech-ops/releases/tag/1.3.0.0) | 2.1.1.0 | 4.3.0.0 | 1.3.0.0 | yes |
 | [`1.2.1.0`](https://github.com/tme-tech-ops/registry-tech-ops/releases/tag/1.2.1.0) | 2.1.1.0 | 4.3.0.0 | 1.2.1.0 | yes |
 | [`1.2.0.0`](https://github.com/tme-tech-ops/registry-tech-ops/releases/tag/1.2.0.0) | 2.1.1.0 | 4.3.0.0 | 1.2.0.0 | yes |
@@ -25,7 +26,7 @@ default of **Script URL**:
 
 | Blueprint | Installer |
 |---|---|
-| 1.3.1.0 | [`v1.4.0`](https://github.com/Chubtoad5/harbor-registry-installer/releases/tag/v1.4.0), checked against the release's `SHA256SUMS` |
+| 1.4.0.0 | [`v1.5.0`](https://github.com/Chubtoad5/harbor-registry-installer/releases/tag/v1.5.0), checked against the release's `SHA256SUMS` |
 | 1.3.0.0 | [`v1.3.0`](https://github.com/Chubtoad5/harbor-registry-installer/releases/tag/v1.3.0), checked against the release's `SHA256SUMS` |
 | 1.2.1.0 | [`v1.1.1`](https://github.com/Chubtoad5/harbor-registry-installer/releases/tag/v1.1.1), checked against the release's `SHA256SUMS` |
 | 1.2.0.0 | commit `1bd7b54`, since tagged [`v1.0.0`](https://github.com/Chubtoad5/harbor-registry-installer/releases/tag/v1.0.0) |
@@ -58,12 +59,12 @@ proxy target come from that deployment's capabilities; there is no input for the
 
 | Display Name | Input Key | Default | Description |
 |---|---|---|---|
-| Harbor Version | `harbor_version` | `2.15.0` | Harbor release version to install, such as `2.15.0` (no leading `v`). An update to a later version upgrades Harbor (see "Updating a Deployment") |
+| Harbor Version | `harbor_version` | `2.15.5` | Harbor release version to install, such as `2.15.5` (no leading `v`). An update to a later version upgrades Harbor (see "Updating a Deployment") |
 | Harbor Port | `harbor_port` | `443` | HTTPS port Harbor will listen on |
 | Harbor Username | `harbor_username` | `admin` | Harbor administrator. `admin` is Harbor's built-in account. Another name becomes a second system administrator with the same password (Harbor can't rename `admin`), and needs a password of at least 8 characters with a lowercase letter, an uppercase letter and a digit |
 | Harbor Password | `harbor_password` | `changeme` | Harbor administrator password, up to 128 characters. Any printable character works except a single quote (`'`), which DAP can't pass to the VM. A password Harbor's own setup files would change (a `$` before a letter, `_`, `{` or `$`; a `#` after a space; a space or `"` at the start; a space at the end; or `b64:` at the start) is set through Harbor's API instead, which needs at least 8 characters with a lowercase letter, an uppercase letter and a digit |
 | Docker CIDR | `docker_bridge_cidr` | `172.17.0.1/16` | IP CIDR range for the Docker bridge network |
-| Registry Projects | `projects` | `chrislusf e2e-test-images library frrouting haproxytech longhornio metallb rancher velero grafana prom bats kiwigrid prometheus prometheus-operator ingress-nginx kube-state-metrics fluent` | Space-separated Harbor project names to create on install (lowercase letters, digits, `.`, `_`, `-`). Defaults to all projects used by the tme-tech-ops suite; empty creates none. An update creates the names added, and Harbor keeps projects removed from the list |
+| Registry Projects | `projects` | `chrislusf e2e-test-images library frrouting haproxytech longhornio metallb rancher velero grafana prom bats kiwigrid prometheus prometheus-operator ingress-nginx kube-state-metrics fluent jkroepke` | Space-separated Harbor project names to create on install (lowercase letters, digits, `.`, `_`, `-`). Defaults to all projects used by the tme-tech-ops suite; empty creates none. An update creates the names added, and Harbor keeps projects removed from the list |
 | Debug Logging | `debug` | `1` | Set to `1` to enable or `0` to disable debug logging |
 
 ### Environment Configuration
@@ -117,6 +118,7 @@ place:
 | Nothing, and the certificate has more than 30 days left | Nothing |
 | Nothing, and the certificate is in its last 30 days | The installer issues a new server certificate under the same CA and redeploys Harbor (about a minute's outage). Clients keep working |
 | **Harbor Version**, higher | The update checks the credentials, the disk (4 GB free) and that the installer is `v1.2.0` or later. The installer dumps Harbor's database, upgrades Harbor (about a minute's outage), then removes the old version's images |
+| **Harbor Version**, from 2.10 or older to 2.15.2 or later | Refused before anything runs, with the version to go to first (see "Harbor's database versions") |
 | **Harbor Version**, lower | Refused before anything runs: an older Harbor can't start on a newer database |
 | **Registry Projects**, names added | They are created. Names removed are kept in Harbor, with a warning |
 | **CA Rotations**, raised by one | A new CA and server certificate. Every client must then trust the new CA (`harbor_ca_cert`) |
@@ -132,7 +134,8 @@ project deleted in its UI, aren't seen. A reinstall of `install_app` and
 `env_postcheck` re-runs the installer and refreshes everything.
 
 - **Refused updates** fail with the reason on the `update_checks` node and
-  change nothing: a lower version, a version change in airgapped mode, any
+  change nothing: a lower version, an upgrade Harbor's database can't follow in
+  one step, a version change in airgapped mode, any
   change to an `offline-prep` deployment, a lowered counter, a CA that has
   expired unless CA Rotations goes up, a Duration within the 30-day renewal
   window, and a Harbor Version upgrade with an installer older than `v1.2.0`
@@ -150,10 +153,11 @@ project deleted in its UI, aren't seen. A reinstall of `install_app` and
   update, so send the right values in the next one. With "Run automatic
   reinstall" ticked, `install_app` is reinstalled: Harbor stays, and the
   installer runs again with the same settings.
-- **Deployments from 1.3.0.0** keep installer `v1.3.0` until Script URL
-  changes: the update to 1.3.1.0 runs nothing on the VM. Moving Script URL to
-  this version's default re-runs the installer, which reports "No change". They
-  keep their passwords, including Harbor's database password.
+- **Deployments from 1.3.0.0** keep Harbor's version, installer `v1.3.0` and
+  their project list: the update to 1.4.0.0 changes nothing on the VM. Moving
+  Script URL to this version's default re-runs the installer, which reports "No
+  change". They keep their passwords, including Harbor's database password. For
+  RKE2's monitoring images, add `jkroepke` to **Registry Projects**.
 - **Deployments from 1.2.1.0:** the first update to 1.3.0.0 records Harbor's
   state, and the installer reports "No change". They keep installer `v1.1.1`
   until Script URL changes. Moving it to this version's default changes nothing
@@ -165,7 +169,7 @@ project deleted in its UI, aren't seen. A reinstall of `install_app` and
   Duration under the same CA (tested on installer `v1.1.1`).
 - **Deployments from 1.2.0.0** still have installer `1bd7b54` on the VM. Their
   first update only records the state. Other changes are refused until Script
-  URL is set to this version's default. With installer `v1.4.0` that update
+  URL is set to this version's default. With installer `v1.4.0` or later that update
   reports "No change"; an installer from `v1.1.0` to `v1.3.0` would redeploy
   Harbor once (a short outage), keeping its data and CA.
 - **Uninstalling** an `install-harbor` deployment uninstalls Harbor and deletes
@@ -183,6 +187,43 @@ project deleted in its UI, aren't seen. A reinstall of `install_app` and
   the new address in the certificate and in `harbor_ip_url`. The FQDN URL keeps
   working if DNS follows the VM.
 
+### On a cluster
+
+A DDPC cluster can move the VM to another node. Harbor keeps running, and updates,
+reinstalls and uninstalls find the VM on its new node.
+
+- **Use a VM from [edge-cloudinit-linux](https://github.com/tme-tech-ops/edge-cloudinit-linux)
+  1.3.0.0 or later.** It can be reached within seconds of a move. An older VM can
+  be out of reach for up to an hour, and an update started in that hour waits or
+  fails with "Error reading SSH protocol banner". Updating the VM's deployment to
+  1.3.0.0 fixes that.
+- **Don't move the VM while an install, update or uninstall is running.** The
+  connection breaks, and the run fails.
+
+### Harbor's database versions
+
+Harbor converts its database when it starts after an upgrade, but only from one
+PostgreSQL version:
+
+| Harbor | Runs PostgreSQL | Can take over |
+|---|---|---|
+| 2.15.2 and later | 18 | 15 |
+| 2.11 to 2.15.1 | 15 | 14 |
+| 2.9 and 2.10 | 14 | 13 |
+| 2.8 | 13 | |
+
+With any older database, Harbor starts on an empty one without an error. This
+blueprint refuses such an upgrade and names the version to go to first: 2.15.1 from
+2.9 or 2.10, and 2.10.3 from 2.8.
+
+If Harbor holds names with accents or other non-English letters, Harbor recommends
+rebuilding the database indexes after the upgrade to 2.15.2 or later, or searches
+and lists can miss entries. Run on the VM, when nobody uses the registry:
+
+```
+sudo docker exec harbor-db reindexdb --all -U postgres
+```
+
 ### Restoring Harbor's database
 
 Before an upgrade, the installer (`v1.2.0` and later) dumps Harbor's database
@@ -191,12 +232,24 @@ Before an upgrade, the installer (`v1.2.0` and later) dumps Harbor's database
 names the file in the event log. A failed dump stops the upgrade before anything
 changes. If an upgrade fails and Harbor doesn't come back, follow "Restoring the
 database after a failed upgrade" in the
-[installer's README](https://github.com/Chubtoad5/harbor-registry-installer/blob/v1.4.0/README.md).
+[installer's README](https://github.com/Chubtoad5/harbor-registry-installer/blob/v1.5.0/README.md).
 It reinstalls the old version and loads that dump. The installer keeps the old
 version's offline installer for this.
 
+Going back from 2.15.2 or later to 2.15.1 or older needs one more command, after
+step 1 of those instructions (it stops Harbor and sets the database aside):
+
+```
+sudo mv /data/redis /data/redis.failed
+```
+
+Those newer versions save their cache in a format the older ones can't read. Without
+this, Harbor's `redis` container keeps restarting and the install stops with "Harbor
+API remained unreachable". The cache holds sessions and queued jobs, so everybody signs
+in again. Delete the folder once the restore is trusted.
+
 The restore needs Harbor's passwords as they are in `/opt/harbor/harbor.yml`
-(root only). A deployment created with 1.3.1.0 or later has a generated
+(root only). A deployment created with 1.4.0.0 or later has a generated
 database password (32 letters and digits) instead of Harbor's published
 `root123`. An administrator password that went through Harbor's API is held
 there as `b64:<base64>`. The installer's README, "Passwords", shows how to read

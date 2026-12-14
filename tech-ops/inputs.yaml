@@ -157,14 +157,15 @@ inputs:
     allow_update: true
     display_label: Harbor Version
     description: |
-      Harbor release version, for example 2.15.0 (no leading v). An update to a
+      Harbor release version, for example 2.15.5 (no leading v). An update to a
       later version upgrades Harbor, after the installer dumps its database (Script
-      URL v1.2.0 or later). A lower version is refused, and so is any change in
-      airgapped mode.
-    default: "2.15.0"
+      URL v1.2.0 or later). Refused are a lower version, any change in airgapped
+      mode, and a jump from Harbor 2.10 or older past 2.15.1, which needs a step in
+      between.
+    default: "2.15.5"
     constraints:
       - pattern: '^[0-9]+\.[0-9]+\.[0-9]+$'
-        error_message: Enter a version such as 2.15.0, with no leading v.
+        error_message: Enter a version such as 2.15.5, with no leading v.
     display:
       group: registry_config
       index: 1
@@ -257,7 +258,7 @@ inputs:
       dots, underscores and hyphens). The default is every project the tme-tech-ops
       suite uses. Leave empty to create none. An update creates the names added;
       Harbor keeps projects removed from the list.
-    default: "chrislusf e2e-test-images library frrouting haproxytech longhornio metallb rancher velero grafana prom bats kiwigrid prometheus prometheus-operator ingress-nginx kube-state-metrics fluent"
+    default: "chrislusf e2e-test-images library frrouting haproxytech longhornio metallb rancher velero grafana prom bats kiwigrid prometheus prometheus-operator ingress-nginx kube-state-metrics fluent jkroepke"
     constraints:
       - pattern: '^$|^[a-z0-9][a-z0-9._-]*( [a-z0-9][a-z0-9._-]*)*$'
         error_message: Enter Harbor project names (lowercase letters, digits, dots, underscores and hyphens), separated by single spaces.
@@ -341,7 +342,7 @@ inputs:
       checked against that release's SHA256SUMS before it runs. An update keeps the
       URL a deployment was created with: change it to move to another installer.
       Updates need v1.1.1 or later, and a Harbor Version upgrade v1.2.0 or later.
-    default: "https://github.com/Chubtoad5/harbor-registry-installer/releases/download/v1.4.0/install_harbor.sh"
+    default: "https://github.com/Chubtoad5/harbor-registry-installer/releases/download/v1.5.0/install_harbor.sh"
     constraints:
       - pattern: '^https?://[^\s'']+/install_harbor\.sh$'
         error_message: Enter the URL of install_harbor.sh (no spaces or single quotes).

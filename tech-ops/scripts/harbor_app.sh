@@ -11,8 +11,9 @@
 #   1. checks, changing nothing: Harbor answers, it accepts the deployment's
 #      credentials, the installer is v1.1.1 or later, and the version doesn't go
 #      down;
-#   2. before an upgrade, checks the disk, and that the installer is v1.2.0 or
-#      later: that installer dumps Harbor's database before it changes anything;
+#   2. before an upgrade, checks that the new version can take over Harbor's
+#      database, the disk, and that the installer is v1.2.0 or later: that
+#      installer dumps the database before it changes anything;
 #   3. rotates the CA or renews the server certificate when its counter went up
 #      (update-certificates);
 #   4. re-runs install-harbor with every setting. The installer changes only what
@@ -77,6 +78,37 @@ api_code() {
             "https://127.0.0.1:${HARBOR_PORT}/api/v2.0/$1" 2>/dev/null || true
 }
 
+# The newest PostgreSQL folder of Harbor's database, such as 15; empty if there is none.
+database_folder() {
+    sudo ls /data/database 2>/dev/null | sed -n 's/^pg\([0-9][0-9]*\)$/\1/p' | sort -n | tail -n 1
+}
+
+# check_database: stops when HARBOR_VERSION can't take over the database on this VM. Its
+# database image takes over one older PostgreSQL. With any other it starts an empty
+# database and reports no error. update_logic.py has the same list. Run by create too: a
+# refused update keeps the version it asked for, and a Heal or reinstall uses that one.
+check_database() {
+    pg=$(database_folder)
+    [ -n "$pg" ] || return 0
+    if at_least "$HARBOR_VERSION" 2.15.2; then takes=15 runs=18
+    elif at_least "$HARBOR_VERSION" 2.11.0; then takes=14 runs=15
+    elif at_least "$HARBOR_VERSION" 2.9.0; then takes=13 runs=14
+    else takes="" runs=13
+    fi
+    [ "$pg" != "$runs" ] || return 0
+    if [ "$pg" = "$takes" ]; then
+        # Converted on the first start: give it longer than the installer's 60 seconds.
+        export HARBOR_API_WAIT_SEC=180
+        return 0
+    fi
+    case "$pg" in
+        13) step=" Update to Harbor Version 2.10.3 first." ;;
+        14) step=" Update to Harbor Version 2.15.1 first." ;;
+        *) step="" ;;
+    esac
+    fail "Harbor ${HARBOR_VERSION} can't take over this VM's Harbor database (PostgreSQL ${pg}) and would start on an empty one. Nothing was changed.${step}"
+}
+
 free_kb() { df -Pk "$1" 2>/dev/null | awk 'NR == 2 { print $4 }'; }
 
 # ---------------------------------------------------------------- create
@@ -84,6 +116,7 @@ if [ "$op" = "create" ]; then
     if [ "$workflow" = "update" ] && [ "$task" = "install-harbor" ] && ! at_least "$(installer_version)" 1.1.1; then
         fail "This deployment's Harbor installer is older than v1.1.1, and an update never runs it. Nothing was changed. Set Script URL to the installer release this blueprint version names as its default."
     fi
+    [ "$task" != "install-harbor" ] || check_database
     log "Running install_harbor.sh ${task}."
     run_installer "$task" || fail "install_harbor.sh ${task} failed. Its output is above."
     [ "$task" = "install-harbor" ] || exit 0
@@ -153,6 +186,7 @@ if [ "$HARBOR_VERSION" != "$live" ]; then
     if ! at_least "$have" 1.2.0; then
         fail "Upgrading Harbor needs installer v1.2.0 or later, which dumps Harbor's database before it changes anything, and this deployment's installer is v${have}. Nothing was changed. Set Script URL to the installer release this blueprint version names as its default, in this update or before it."
     fi
+    check_database
     docker_root=$(sudo docker info -f '{{.DockerRootDir}}' 2>/dev/null) || docker_root=/var/lib/docker
     for dir in "$docker_root" /data; do
         free=$(num "$(free_kb "$dir")")

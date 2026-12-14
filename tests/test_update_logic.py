@@ -57,7 +57,7 @@ class HelperTests(unittest.TestCase):
         self.assertIsNone(L["version"](None))
 
     def test_installer_release(self):
-        self.assertEqual(L["installer_release"](L["DEFAULT_SCRIPT_URL"]), (1, 3, 0))
+        self.assertEqual(L["installer_release"](L["DEFAULT_SCRIPT_URL"]), (1, 5, 0))
         self.assertIsNone(L["installer_release"]("https://example.com/x/install_harbor.sh"))
 
     def test_desired_state_overlays_sent_inputs(self):
@@ -260,6 +260,34 @@ class RefusalTests(unittest.TestCase):
         self.assertEqual(self.refused(want=inputs(script_url=url, harbor_version="2.15.0"),
                                       old=inputs(script_url=rec["installer_url"]), rec=rec), [])
 
+    def test_upgrade_past_the_database_is_refused(self):
+        # (running, asked, the version to go to first; None: fine in one step)
+        for running, asked, step in (("2.10.0", "2.15.5", "2.15.1"), ("2.9.5", "2.15.2", "2.15.1"),
+                                     ("2.8.6", "2.15.0", "2.10.3"), ("2.8.6", "2.15.5", "2.10.3"),
+                                     ("2.10.3", "2.15.1", None), ("2.8.0", "2.10.3", None),
+                                     ("2.11.0", "2.15.5", None), ("2.14.1", "2.15.5", None),
+                                     ("2.15.0", "2.15.5", None), ("2.15.2", "2.16.0", None)):
+            with self.subTest(running=running, asked=asked):
+                old, want = inputs(harbor_version=running), inputs(harbor_version=asked)
+                rec = facts(harbor_version=running)
+                found = L["refusals"](want, old, rec, NOW)
+                drift = L["install_drift"](want, old, rec, NOW)
+                if step:
+                    self.assertEqual(len(found), 1)
+                    self.assertIn(f"Update to Harbor Version {step} first", found[0])
+                    self.assertEqual(drift, {})
+                else:
+                    self.assertEqual(found, [])
+                    self.assertIn("harbor_version", drift)
+
+    def test_steps_lead_to_the_newest_version(self):
+        running, newest, path = (2, 8, 0), (2, 15, 5), []
+        while step := L["database_step"](running, newest):
+            self.assertIsNone(L["database_step"](running, L["version"](step)))
+            running = L["version"](step)
+            path.append(step)
+        self.assertEqual(path, ["2.10.3", "2.15.1"])
+
     def test_offline_prep(self):
         old = inputs(run_arg="offline-prep")
         self.assertIn("offline-prep", self.refused(want=inputs(run_arg="offline-prep", harbor_version="2.15.0"),
@@ -278,8 +306,13 @@ class WarningTests(unittest.TestCase):
 
     def test_moving_from_unversioned_installer(self):
         rec = facts(installer_version="", installer_url="https://raw.example/1bd7b54/install_harbor.sh")
-        found = L["warnings"](inputs(), inputs(script_url=rec["installer_url"]), rec, NOW)
-        self.assertIn("redeploys Harbor once", found[0])
+        old = inputs(script_url=rec["installer_url"])
+        v130 = "https://github.com/Chubtoad5/harbor-registry-installer/releases/download/v1.3.0/install_harbor.sh"
+        # v1.4.0 and later write 1.2.0.0's harbor.yml back unchanged: no redeploy, no warning (r26, B3).
+        self.assertEqual(L["warnings"](inputs(), old, rec, NOW), [])
+        self.assertIn("redeploys Harbor once", L["warnings"](inputs(script_url=v130), old, rec, NOW)[0])
+        self.assertIn("redeploys Harbor once",
+                      L["warnings"](inputs(script_url="https://example.com/x/install_harbor.sh"), old, rec, NOW)[0])
 
 
 class PostupdateTests(unittest.TestCase):

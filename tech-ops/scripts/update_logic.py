@@ -27,10 +27,15 @@ from datetime import datetime, timezone
 import re
 
 DEFAULT_SCRIPT_URL = ("https://github.com/Chubtoad5/harbor-registry-installer/releases/download/"
-                      "v1.3.0/install_harbor.sh")
+                      "v1.5.0/install_harbor.sh")
 MIN_INSTALLER = (1, 1, 1)
 # An upgrade needs an installer that dumps Harbor's database before it changes anything.
 MIN_UPGRADE_INSTALLER = (1, 2, 0)
+# (first Harbor version, the PostgreSQL its database image can take over, the one it runs), newest first.
+# With data of any other PostgreSQL, that image starts a new, empty database and reports no error.
+HARBOR_DATABASES = (((2, 15, 2), 15, 18), ((2, 11, 0), 14, 15), ((2, 9, 0), 13, 14))
+# The last Harbor version that can take over each older PostgreSQL.
+DATABASE_STEPS = {13: "2.10.3", 14: "2.15.1"}
 DEFAULTS = {"run_arg": "install-harbor", "offline_mode": False, "projects": "",
             "duration_days": 365, "ca_rotations": 0, "cert_renewals": 0,
             "cert_renew_before_days": 30}
@@ -46,6 +51,23 @@ def version(value):
 
 def text(ver):
     return ".".join(str(part) for part in ver)
+
+
+def harbor_database(ver):
+    """(PostgreSQL that Harbor version can take over, the one it runs). Before
+    2.9.0 it ran 13."""
+    for first, takes, runs in HARBOR_DATABASES:
+        if ver >= first:
+            return takes, runs
+    return None, 13
+
+
+def database_step(running, asked):
+    """The Harbor version to go to first when the asked one can't take over the
+    running one's database, or None when it can."""
+    takes, runs = harbor_database(asked)
+    have = harbor_database(running)[1]
+    return None if have in (takes, runs) else DATABASE_STEPS.get(have)
 
 
 def installer_release(url):
@@ -149,10 +171,10 @@ def requested(want, old, facts, now):
     airgapped = bool(setting(want, "offline_mode"))
     running, asked = version(facts.get("harbor_version")), version(setting(want, "harbor_version"))
     if running and asked and asked > running and not airgapped:
-        # An upgrade needing a newer installer is refused (update_checks), and a
-        # refused change is never drift here.
+        # An upgrade needing a newer installer or a step in between is refused
+        # (update_checks), and a refused change is never drift here.
         inst = upgrade_installer(want, facts)
-        if not (inst and inst < MIN_UPGRADE_INSTALLER):
+        if not (inst and inst < MIN_UPGRADE_INSTALLER) and not database_step(running, asked):
             found["harbor_version"] = f"{text(running)} -> {text(asked)}"
     have = set(facts.get("projects") or [])
     missing = [name for name in projects(want) if name not in have]
@@ -209,6 +231,11 @@ def refusals(want, old, facts, now):
             reasons.append("Upgrading Harbor in airgapped mode isn't supported yet, because it needs a new "
                            f"offline package. Update again with Harbor Version {text(running)}.")
         else:
+            step = database_step(running, asked)
+            if step:
+                reasons.append(f"Harbor {text(running)} can't be upgraded to {text(asked)} in one step: Harbor "
+                               f"{text(asked)} can't take over its database and would start on an empty one. "
+                               f"Update to Harbor Version {step} first, then again to {text(asked)}.")
             inst = upgrade_installer(want, facts)
             if inst and inst < MIN_UPGRADE_INSTALLER:
                 reasons.append(f"Upgrading Harbor needs installer v{text(MIN_UPGRADE_INSTALLER)} or later, "
@@ -263,9 +290,14 @@ def warnings(want, old, facts, now):
                      "server certificate can't outlive it, so renewing doesn't help: raise CA Rotations "
                      "by one to replace it, and have every client trust the new CA.")
     url = setting(want, "script_url")
-    if facts and url and url != facts.get("installer_url") and not version(facts.get("installer_version")):
-        found.append("This deployment's installer is older than v1.1.0, so moving to the new Script URL "
-                     "redeploys Harbor once (a short outage). Its data and CA are kept.")
+    target = installer_release(url)
+    # From an installer before v1.1.0 (1.2.0.0's commit), v1.1.0 to v1.3.0 redeploy Harbor once. v1.4.0
+    # writes 1.2.0.0's harbor.yml back unchanged, so moving to it is "No change" (Plan 01 r26, B3).
+    if (facts and url and url != facts.get("installer_url") and not version(facts.get("installer_version"))
+            and (target is None or target < (1, 4, 0))):
+        found.append("This deployment's installer is older than v1.1.0, so moving to an installer before "
+                     "v1.4.0 redeploys Harbor once (a short outage). Its data and CA are kept. v1.4.0 and "
+                     "later don't.")
     return found
 
 

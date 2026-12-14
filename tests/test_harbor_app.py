@@ -67,6 +67,7 @@ INSTALLER = r'''
 #!/bin/sh
 SCRIPT_VERSION="__VERSION__"
 echo "$1 NEW_CERT_GEN=${NEW_CERT_GEN:-} ROTATE_CA=${ROTATE_CA:-} HARBOR_VERSION=$HARBOR_VERSION" >> "$T/installer.log"
+echo "${HARBOR_API_WAIT_SEC:-}" > "$T/wait.log"
 [ "$1" = "$FAIL_ON" ] && exit 1
 [ "$1" = "install-harbor" ] && printf '%s' "$HARBOR_VERSION" > "$T/live"
 exit 0
@@ -128,6 +129,10 @@ class HarborAppTests(unittest.TestCase):
         path = self.t / name
         return path.read_text() if path.exists() else ""
 
+    def database(self, *folders):
+        for folder in folders:
+            (self.t / "root/data/database" / folder).mkdir(parents=True)
+
     def errors(self):
         return [line for line in self.log("ctx.log").splitlines() if line.startswith("logger error")]
 
@@ -174,6 +179,29 @@ class HarborAppTests(unittest.TestCase):
         self.assertTrue(self.log("installer.log").startswith("install-harbor "))
         self.assertIn("/data/backup/harbor-installer", self.log("ctx.log"))
         self.assertEqual(self.log("live"), "2.15.0")
+
+    def test_upgrade_waits_longer_only_when_the_database_is_converted(self):
+        for folder, asked, wait in (("pg15", "2.15.5", "180"), ("pg15", "2.15.1", ""), ("pg18", "2.16.0", "")):
+            with self.subTest(folder=folder, asked=asked):
+                self.setUp()
+                self.marker()
+                self.database(folder)
+                done = self.run_op(HARBOR_VERSION=asked)
+                self.assertEqual(done.returncode, 0, self.log("ctx.log"))
+                self.assertEqual(self.log("wait.log").strip(), wait)
+
+    def test_upgrade_past_the_database_is_refused(self):
+        # create runs it too: in a Heal or reinstall after a refused update.
+        for op, workflow in (("update", "update"), ("create", "update"), ("create", "heal")):
+            for folder, asked, step in (("pg14", "2.15.5", "2.15.1"), ("pg13", "2.15.1", "2.10.3")):
+                with self.subTest(op=op, workflow=workflow, folder=folder):
+                    self.setUp()
+                    self.marker()
+                    self.database(folder)
+                    done = self.run_op(op=op, workflow=workflow, HARBOR_VERSION=asked)
+                    self.assertEqual(done.returncode, 1)
+                    self.assertIn(f"Update to Harbor Version {step} first", "\n".join(self.errors()))
+                    self.assertEqual(self.log("installer.log"), "")
 
     def test_upgrade_needs_installer_that_dumps(self):
         self.installer("1.1.1")
